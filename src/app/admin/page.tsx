@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import styles from './dashboard.module.css'
 
 interface Restaurant {
@@ -9,13 +8,14 @@ interface Restaurant {
   name: string
   location: string
   cuisine_types: string[]
+  beli_score?: number | null
+  source?: string
 }
 
 export default function AdminDashboard() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const router = useRouter()
 
   useEffect(() => {
     fetchRestaurants()
@@ -23,7 +23,7 @@ export default function AdminDashboard() {
 
   const fetchRestaurants = async () => {
     try {
-      const response = await fetch('/api/restaurants')
+      const response = await fetch('/api/restaurants?fresh=1', { cache: 'no-store' })
       const data = await response.json()
 
       if (response.ok) {
@@ -72,9 +72,14 @@ export default function AdminDashboard() {
     <div className={styles.container}>
       <div className={styles.header}>
         <h1 className={styles.title}>Restaurant Management</h1>
-        <a href="/admin/restaurants/new" className={styles.addButton}>
-          + Add Restaurant
-        </a>
+        <div className={styles.headerActions}>
+          <a href="/admin/beli" className={styles.beliButton}>
+            Import from Beli
+          </a>
+          <a href="/admin/restaurants/new" className={styles.addButton}>
+            + Add Restaurant
+          </a>
+        </div>
       </div>
 
       {error && (
@@ -89,7 +94,7 @@ export default function AdminDashboard() {
           <strong>Database Error:</strong> {error}
           <br />
           <small>
-            Please make sure you've created the database table in Supabase.
+            Please make sure you&apos;ve created the database table in Supabase.
             See the setup instructions in the console or check the plan file.
           </small>
         </div>
@@ -107,6 +112,7 @@ export default function AdminDashboard() {
                 <th>Name</th>
                 <th>Location</th>
                 <th>Cuisines</th>
+                <th>Beli Score</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -116,6 +122,15 @@ export default function AdminDashboard() {
                   <td>{restaurant.name}</td>
                   <td>{restaurant.location}</td>
                   <td>{restaurant.cuisine_types.join(', ')}</td>
+                  <td>
+                    {restaurant.beli_score != null ? (
+                      <span className={styles.scoreBadge}>
+                        {Number(restaurant.beli_score).toFixed(1)}
+                      </span>
+                    ) : (
+                      <span className={styles.noScore}>—</span>
+                    )}
+                  </td>
                   <td>
                     <div className={styles.actions}>
                       <a

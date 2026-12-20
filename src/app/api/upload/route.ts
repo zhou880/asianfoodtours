@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/supabase/auth'
+import { optimizeImageBuffer } from '@/lib/image-optimization'
+
+const IMMUTABLE_CACHE_CONTROL = '31536000' // 1 year (filenames are unique)
 
 export async function POST(request: Request) {
   try {
@@ -19,22 +22,38 @@ export async function POST(request: Request) {
 
     const supabase = await createClient()
 
+    // Convert File to Buffer
+    const arrayBuffer = await file.arrayBuffer()
+    const rawBuffer = Buffer.from(arrayBuffer)
+
+    let uploadBuffer: Buffer = rawBuffer
+    let contentType = file.type || 'image/jpeg'
+    let fileExt = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+
+    // Optimize static images to WebP (skip animated GIFs to preserve frames)
+    if (contentType !== 'image/gif') {
+      try {
+        const optimized = await optimizeImageBuffer(rawBuffer)
+        uploadBuffer = optimized.buffer
+        contentType = optimized.contentType
+        fileExt = optimized.extension
+      } catch (optError) {
+        console.warn('Image optimization failed, uploading original:', optError)
+      }
+    }
+
     // Generate unique filename
-    const fileExt = file.name.split('.').pop()
-    const fileName = `${Date.now()}.${fileExt}`
+    const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const fileName = `${uniqueSuffix}.${fileExt}`
     const filePath = `${restaurantId}/${fileName}`
 
-    // Convert File to ArrayBuffer then to Buffer
-    const arrayBuffer = await file.arrayBuffer()
-    const buffer = Buffer.from(arrayBuffer)
-
-    // Upload to Supabase Storage
-    const { data, error } = await supabase.storage
+    // Upload to Supabase Storage with 1-year cache control
+    const { error } = await supabase.storage
       .from('restaurant-images')
-      .upload(filePath, buffer, {
-        contentType: file.type,
-        cacheControl: '3600',
-        upsert: false
+      .upload(filePath, uploadBuffer, {
+        contentType,
+        cacheControl: IMMUTABLE_CACHE_CONTROL,
+        upsert: false,
       })
 
     if (error) {
@@ -45,9 +64,9 @@ export async function POST(request: Request) {
     }
 
     // Get public URL
-    const { data: { publicUrl } } = supabase.storage
-      .from('restaurant-images')
-      .getPublicUrl(filePath)
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from('restaurant-images').getPublicUrl(filePath)
 
     return NextResponse.json({ url: publicUrl })
   } catch (error) {

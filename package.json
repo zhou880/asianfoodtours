@@ -6,7 +6,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:beli": "tsx src/scripts/test-beli-mappers.ts",
+    "backfill:beli:dry": "tsx src/scripts/backfill-beli.ts --dry-run",
+    "backfill:beli": "tsx src/scripts/backfill-beli.ts --execute",
+    "optimize:images:dry": "tsx src/scripts/optimize-existing-images.ts --dry-run",
+    "optimize:images": "tsx src/scripts/optimize-existing-images.ts --execute",
+    "enrich:addresses": "tsx src/scripts/enrich-beli-addresses.ts --execute",
+    "enrich:photos": "tsx src/scripts/backfill-beli-photos.ts --execute"
   },
   "dependencies": {
     "@supabase/ssr": "^0.8.0",
@@ -18,7 +25,8 @@
     "next": "^14.2.18",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-leaflet": "^4.2.1"
+    "react-leaflet": "^4.2.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.8",
@@ -30,6 +38,7 @@
     "eslint-config-next": "^14.2.18",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import styles from './ImageCarousel.module.css';
+import { IMAGE_BLUR_DATA_URL } from '@/lib/image-placeholders';
 
 interface ImageCarouselProps {
   images: string[];
@@ -11,6 +12,11 @@ interface ImageCarouselProps {
 
 export default function ImageCarousel({ images, alt }: ImageCarouselProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  // Reset to first image whenever a different restaurant is opened
+  useEffect(() => {
+    setCurrentIndex(0);
+  }, [images]);
 
   const goToPrevious = () => {
     setCurrentIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
@@ -28,19 +34,24 @@ export default function ImageCarousel({ images, alt }: ImageCarouselProps) {
     );
   }
 
+  const safeIndex = currentIndex < images.length ? currentIndex : 0;
+
   return (
     <div className={styles.carousel}>
       <Image
-        src={images[currentIndex]}
-        alt={`${alt} - Image ${currentIndex + 1}`}
+        src={images[safeIndex]}
+        alt={`${alt} - Image ${safeIndex + 1}`}
         fill
         className={styles.image}
         sizes="(max-width: 768px) 100vw, 800px"
+        quality={85}
+        priority
+        placeholder="blur"
+        blurDataURL={IMAGE_BLUR_DATA_URL}
       />
 
       {images.length > 1 && (
         <>
-          {/* Previous Button */}
           <button
             onClick={goToPrevious}
             className={`${styles.navButton} ${styles.navButtonPrev}`}
@@ -51,7 +62,6 @@ export default function ImageCarousel({ images, alt }: ImageCarouselProps) {
             </svg>
           </button>
 
-          {/* Next Button */}
           <button
             onClick={goToNext}
             className={`${styles.navButton} ${styles.navButtonNext}`}
@@ -62,18 +72,16 @@ export default function ImageCarousel({ images, alt }: ImageCarouselProps) {
             </svg>
           </button>
 
-          {/* Image Counter */}
           <div className={styles.counter}>
-            {currentIndex + 1} / {images.length}
+            {safeIndex + 1} / {images.length}
           </div>
 
-          {/* Dots Indicator */}
           <div className={styles.dotsContainer}>
             {images.map((_, index) => (
               <button
                 key={index}
                 onClick={() => setCurrentIndex(index)}
-                className={`${styles.dot} ${index === currentIndex ? styles.dotActive : ''}`}
+                className={`${styles.dot} ${index === safeIndex ? styles.dotActive : ''}`}
                 aria-label={`Go to image ${index + 1}`}
               />
             ))}

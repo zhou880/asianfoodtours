@@ -1,12 +1,15 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Cuisine, Location } from '@/types/restaurant'
+import { Cuisine, Location, RestaurantSource } from '@/types/restaurant'
 import AddressGeocoder from './AddressGeocoder'
 import ImageUploader from './ImageUploader'
 import PlacesAutocomplete from './PlacesAutocomplete'
 import styles from './RestaurantForm.module.css'
+
+const FORM_CUISINES: string[] = Object.values(Cuisine).filter((c) => c !== Cuisine.ALL)
+const FORM_LOCATIONS: string[] = Object.values(Location).filter((l) => l !== Location.ALL_LOCATIONS)
 
 interface RestaurantFormProps {
   restaurantId?: string
@@ -20,6 +23,9 @@ interface RestaurantFormProps {
     review: string
     latitude?: number
     longitude?: number
+    beliId?: string | null
+    beliScore?: number | null
+    source?: RestaurantSource
   }
   isEdit?: boolean
 }
@@ -29,25 +35,20 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Parse initial address if provided
   const parseAddress = (addr: string) => {
     if (!addr) return { street: '', city: '', state: '', zip: '', country: 'USA' }
 
-    // Try to parse format: "123 Street Name, City, ST 12345, Country"
     const parts = addr.split(',').map(p => p.trim())
     if (parts.length >= 2) {
       const street = parts[0] || ''
 
-      // Check if last part is a country (not containing digits)
       const lastPart = parts[parts.length - 1] || ''
       const hasCountry = parts.length >= 4 && !/\d/.test(lastPart)
       const country = hasCountry ? lastPart : 'USA'
 
-      // Get the state/ZIP part (second to last if country exists, last otherwise)
       const stateZipPart = hasCountry ? parts[parts.length - 2] : lastPart
       const stateZipMatch = stateZipPart.match(/([A-Z]{2})\s+(\d{5})/)
 
-      // City is everything between street and state/ZIP
       const cityEndIndex = hasCountry ? parts.length - 2 : parts.length - 1
       const city = parts.slice(1, cityEndIndex).join(', ')
 
@@ -65,7 +66,6 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
 
   const initialAddress = parseAddress(initialData?.address || '')
 
-  // Form fields
   const [name, setName] = useState(initialData?.name || '')
   const [selectedCuisines, setSelectedCuisines] = useState<string[]>(initialData?.cuisineTypes || [])
   const [location, setLocation] = useState(initialData?.location || '')
@@ -78,13 +78,16 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
   const [review, setReview] = useState(initialData?.review || '')
   const [latitude, setLatitude] = useState<number | undefined>(initialData?.latitude)
   const [longitude, setLongitude] = useState<number | undefined>(initialData?.longitude)
+  const [beliScore, setBeliScore] = useState<string>(
+    initialData?.beliScore != null ? String(initialData.beliScore) : ''
+  )
+  const [beliId] = useState<string | null>(initialData?.beliId ?? null)
+  const [source] = useState<RestaurantSource>(initialData?.source || (initialData?.beliId ? 'beli' : 'manual'))
 
-  // Combine address parts for geocoding and storage
   const fullAddress = `${streetAddress}${city ? ', ' + city : ''}${state ? ', ' + state : ''}${zipCode ? ' ' + zipCode : ''}${country ? ', ' + country : ''}`
 
-  // Auto-generate ID from name
-  const generateId = (name: string) => {
-    return name
+  const generateId = (restaurantName: string) => {
+    return restaurantName
       .toLowerCase()
       .replace(/[^a-z0-9\s-]/g, '')
       .trim()
@@ -92,6 +95,7 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
   }
 
   const id = isEdit ? (restaurantId || '') : generateId(name)
+  const hasCustomLocation = Boolean(location && !FORM_LOCATIONS.includes(location))
 
   const handleCuisineToggle = (cuisine: string) => {
     if (selectedCuisines.includes(cuisine)) {
@@ -106,24 +110,18 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
     setIsSubmitting(true)
     setError(null)
 
-    // Validation
-    if (!name || !location || !streetAddress || !city || !country || !review || selectedCuisines.length === 0) {
-      setError('Please fill in all required fields (name, location, street address, city, country, cuisines, and review)')
+    if (!name || !location || !streetAddress || !country || selectedCuisines.length === 0) {
+      setError('Please fill in all required fields (name, location, street address, country, and at least one cuisine)')
       setIsSubmitting(false)
       return
     }
 
-    // Validate ZIP code format only for US addresses
     if (country.toUpperCase() === 'USA' || country.toUpperCase() === 'UNITED STATES') {
       if (zipCode && !/^\d{5}(-\d{4})?$/.test(zipCode)) {
         setError('US ZIP code must be 5 digits (e.g., 94109) or 9 digits (e.g., 94109-1234)')
         setIsSubmitting(false)
         return
       }
-    }
-
-    // Validate state code format only for US addresses
-    if (country.toUpperCase() === 'USA' || country.toUpperCase() === 'UNITED STATES') {
       if (state && !/^[A-Z]{2}$/.test(state)) {
         setError('US state must be a valid 2-letter code (e.g., CA, NY, IL)')
         setIsSubmitting(false)
@@ -131,17 +129,30 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
       }
     }
 
+    const parsedBeliScore =
+      beliScore.trim() !== '' ? parseFloat(beliScore) : null
+    if (parsedBeliScore !== null && (Number.isNaN(parsedBeliScore) || parsedBeliScore < 0 || parsedBeliScore > 10)) {
+      setError('Beli score must be a number between 0 and 10')
+      setIsSubmitting(false)
+      return
+    }
+
     try {
-      const payload = {
+      const payload: Record<string, any> = {
         id,
         name,
         cuisine_types: selectedCuisines,
         location,
         address: fullAddress,
         photos,
-        review,
+        review: review.trim(),
         latitude: latitude || null,
         longitude: longitude || null,
+        beli_score: parsedBeliScore,
+        source,
+      }
+      if (beliId) {
+        payload.beli_id = beliId
       }
 
       const url = isEdit ? `/api/restaurants/${restaurantId}` : '/api/restaurants'
@@ -160,7 +171,14 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
         throw new Error(data.error || 'Failed to save restaurant')
       }
 
-      // Success - redirect to dashboard
+      if (beliId) {
+        try {
+          sessionStorage.removeItem(`beli-draft-${beliId}`)
+        } catch {
+          // ignore
+        }
+      }
+
       router.push('/admin')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save restaurant')
@@ -208,7 +226,7 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
           Cuisine Types <span className={styles.required}>*</span>
         </label>
         <div className={styles.cuisineGrid}>
-          {Object.values(Cuisine).map((cuisine) => (
+          {FORM_CUISINES.map((cuisine) => (
             <label key={cuisine} className={styles.checkboxLabel}>
               <input
                 type="checkbox"
@@ -222,24 +240,49 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
         </div>
       </div>
 
-      <div className={styles.field}>
-        <label htmlFor="location" className={styles.label}>
-          Location <span className={styles.required}>*</span>
-        </label>
-        <select
-          id="location"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          className={styles.select}
-          required
-        >
-          <option value="">Select a location</option>
-          {Object.values(Location).map((loc) => (
-            <option key={loc} value={loc}>
-              {loc}
-            </option>
-          ))}
-        </select>
+      <div className={styles.addressRow}>
+        <div className={styles.field} style={{ flex: 2 }}>
+          <label htmlFor="location" className={styles.label}>
+            Location <span className={styles.required}>*</span>
+          </label>
+          <select
+            id="location"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            className={styles.select}
+            required
+          >
+            <option value="">Select a location</option>
+            {hasCustomLocation && (
+              <option value={location}>{location} (Custom City)</option>
+            )}
+            {FORM_LOCATIONS.map((loc) => (
+              <option key={loc} value={loc}>
+                {loc}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.field} style={{ flex: 1 }}>
+          <label htmlFor="beliScore" className={styles.label}>
+            Beli Score (Optional)
+          </label>
+          <input
+            type="number"
+            id="beliScore"
+            step="0.1"
+            min="0"
+            max="10"
+            value={beliScore}
+            onChange={(e) => setBeliScore(e.target.value)}
+            className={styles.input}
+            placeholder="e.g., 8.6"
+          />
+          {beliId && (
+            <div className={styles.hint}>Linked to Beli ID: {beliId}</div>
+          )}
+        </div>
       </div>
 
       <div className={styles.field}>
@@ -260,7 +303,7 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
       <div className={styles.addressRow}>
         <div className={styles.field} style={{ flex: 2 }}>
           <label htmlFor="city" className={styles.label}>
-            City <span className={styles.required}>*</span>
+            City
           </label>
           <input
             type="text"
@@ -269,7 +312,6 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
             onChange={(e) => setCity(e.target.value)}
             className={styles.input}
             placeholder="e.g., San Francisco"
-            required
           />
         </div>
 
@@ -335,16 +377,15 @@ export default function RestaurantForm({ restaurantId, initialData, isEdit = fal
 
       <div className={styles.field}>
         <label htmlFor="review" className={styles.label}>
-          Review <span className={styles.required}>*</span>
+          Review (Optional)
         </label>
         <textarea
           id="review"
           value={review}
           onChange={(e) => setReview(e.target.value)}
           className={styles.textarea}
-          placeholder="Write your review of the restaurant..."
+          placeholder="Write your review of the restaurant (optional for Beli imports)..."
           rows={6}
-          required
         />
       </div>
 

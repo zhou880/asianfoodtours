@@ -34,6 +34,7 @@ export default function AdminLayout({
             <h1 className={styles.title}>Asian Food Tours - Admin</h1>
             <div className={styles.links}>
               <a href="/admin" className={styles.link}>Dashboard</a>
+              <a href="/admin/beli" className={styles.link}>Beli Import</a>
               <a href="/admin/restaurants/new" className={styles.link}>Add Restaurant</a>
               <a href="/" className={styles.link}>View Site</a>
               <button onClick={handleLogout} className={styles.logoutButton}>

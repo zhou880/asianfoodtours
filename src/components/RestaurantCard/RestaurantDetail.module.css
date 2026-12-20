@@ -42,11 +42,33 @@
   height: 1.5rem;
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding-right: 2rem;
+}
+
 .title {
   font-size: 1.875rem;
   font-weight: 700;
-  margin-bottom: 0.75rem;
+  margin: 0;
   color: var(--gray-900);
+}
+
+.beliScoreBadge {
+  display: inline-flex;
+  align-items: center;
+  background-color: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .tags {

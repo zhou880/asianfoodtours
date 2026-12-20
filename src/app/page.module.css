@@ -57,6 +57,7 @@
 
 .mainContent {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -99,6 +100,9 @@
   .sidebarContainer {
     position: static;
     width: 16rem;
+    height: 100%;
+    min-height: 0;
+    flex-shrink: 0;
     transform: translateX(0);
     z-index: 0;
   }

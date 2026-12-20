@@ -31,9 +31,12 @@ export default function EditRestaurantPage() {
           location: data.location,
           address: data.address,
           photos: data.photos || [],
-          review: data.review,
+          review: data.review || '',
           latitude: data.latitude,
           longitude: data.longitude,
+          beliId: data.beli_id ?? null,
+          beliScore: data.beli_score != null ? Number(data.beli_score) : null,
+          source: data.source || 'manual',
         })
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load restaurant')

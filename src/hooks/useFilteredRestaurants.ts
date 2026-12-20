@@ -1,24 +1,12 @@
 import { useMemo } from 'react';
 import { Restaurant } from '@/types/restaurant';
 
-/**
- * Custom hook for filtering restaurants by cuisine and location (multi-select)
- *
- * Why it's needed:
- * 1. Separation of concerns - Keeps filtering logic out of UI components
- * 2. Reusability - Can use same logic for both map and grid views
- * 3. Performance - Uses useMemo to prevent unnecessary recalculations
- * 4. Type safety - Centralizes filtering logic with proper TypeScript types
- *
- * @param restaurants - Array of all restaurants
- * @param selectedCuisines - Array of selected cuisine filters (or ["All"])
- * @param selectedLocations - Array of selected location filters (or ["All Locations"])
- * @returns Filtered array of restaurants
- */
 export function useFilteredRestaurants(
   restaurants: Restaurant[],
   selectedCuisines: string[],
-  selectedLocations: string[]
+  selectedLocations: string[],
+  minBeliScore?: number,
+  includeUnscored = true
 ): Restaurant[] {
   return useMemo(() => {
     return restaurants.filter(restaurant => {
@@ -30,9 +18,16 @@ export function useFilteredRestaurants(
       const locationMatch = selectedLocations.includes('All Locations') ||
         selectedLocations.includes(restaurant.location);
 
-      // Restaurant must match BOTH filters
-      return cuisineMatch && locationMatch;
+      // Check Beli score threshold (restaurants without a Beli score default to always shown)
+      const hasScore = restaurant.beliScore != null && !Number.isNaN(restaurant.beliScore);
+      const scoreMatch =
+        minBeliScore == null
+          ? true
+          : hasScore
+          ? Number(restaurant.beliScore) >= minBeliScore
+          : includeUnscored;
+
+      return cuisineMatch && locationMatch && scoreMatch;
     });
-  }, [restaurants, selectedCuisines, selectedLocations]);
-  // useMemo dependency array - only recalculates when these values change
+  }, [restaurants, selectedCuisines, selectedLocations, minBeliScore, includeUnscored]);
 }

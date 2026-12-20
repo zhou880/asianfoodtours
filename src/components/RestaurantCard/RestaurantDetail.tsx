@@ -13,6 +13,9 @@ interface RestaurantDetailProps {
 export default function RestaurantDetail({ restaurant, isOpen, onClose }: RestaurantDetailProps) {
   if (!isOpen || !restaurant) return null;
 
+  const hasReview = Boolean(restaurant.review && restaurant.review.trim().length > 0);
+  const hasBeliScore = restaurant.beliScore != null && !Number.isNaN(restaurant.beliScore);
+
   return (
     <div
       className={styles.overlay}
@@ -22,12 +25,9 @@ export default function RestaurantDetail({ restaurant, isOpen, onClose }: Restau
         className={styles.modal}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Image Carousel */}
         <ImageCarousel images={restaurant.photos} alt={restaurant.name} />
 
-        {/* Content */}
         <div className={styles.content}>
-          {/* Close Button */}
           <button
             onClick={onClose}
             className={styles.closeButton}
@@ -38,9 +38,15 @@ export default function RestaurantDetail({ restaurant, isOpen, onClose }: Restau
             </svg>
           </button>
 
-          <h2 className={styles.title}>{restaurant.name}</h2>
+          <div className={styles.titleRow}>
+            <h2 className={styles.title}>{restaurant.name}</h2>
+            {hasBeliScore && (
+              <span className={styles.beliScoreBadge} title="Personal Beli rating">
+                Beli {Number(restaurant.beliScore).toFixed(1)}
+              </span>
+            )}
+          </div>
 
-          {/* Cuisine Tags */}
           <div className={styles.tags}>
             {restaurant.cuisineTypes.map(cuisine => (
               <span
@@ -52,34 +58,37 @@ export default function RestaurantDetail({ restaurant, isOpen, onClose }: Restau
             ))}
           </div>
 
-          {/* Location */}
           <div className={styles.locationSection}>
             <p className={styles.locationContent}>
               <span className={styles.locationIcon}>📍</span>
               <span>
                 <strong className={styles.location}>{restaurant.location}</strong>
-                <br />
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.address)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.addressLink}
-                >
-                  {restaurant.address}
-                </a>
+                {restaurant.address && (
+                  <>
+                    <br />
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.address}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.addressLink}
+                    >
+                      {restaurant.address}
+                    </a>
+                  </>
+                )}
               </span>
             </p>
           </div>
 
-          {/* Review Section */}
-          <div className={styles.reviewSection}>
-            <h3 className={styles.reviewTitle}>Review</h3>
-            <p className={styles.reviewText}>
-              {restaurant.review}
-            </p>
-          </div>
+          {hasReview && (
+            <div className={styles.reviewSection}>
+              <h3 className={styles.reviewTitle}>Review</h3>
+              <p className={styles.reviewText}>
+                {restaurant.review}
+              </p>
+            </div>
+          )}
 
-          {/* Close Button */}
           <button
             onClick={onClose}
             className={styles.closeButtonBottom}

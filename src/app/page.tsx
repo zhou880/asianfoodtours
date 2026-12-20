@@ -1,173 +1,72 @@
-'use client';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import HomeClient from '@/components/HomeClient';
+import { Cuisine, Restaurant, RestaurantDB } from '@/types/restaurant';
 
-import { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
-import Header from '@/components/Header/Header';
-import Sidebar from '@/components/Sidebar/Sidebar';
-import RestaurantGrid from '@/components/RestaurantCard/RestaurantGrid';
-import RestaurantDetail from '@/components/RestaurantCard/RestaurantDetail';
-import { useFilteredRestaurants } from '@/hooks/useFilteredRestaurants';
-import { Restaurant, Cuisine, Location } from '@/types/restaurant';
-import styles from './page.module.css';
+export const revalidate = 60; // ISR: revalidate every 60 seconds (plus on-demand revalidatePath from admin)
 
-const CUISINE_OPTIONS = Object.values(Cuisine);
-const LOCATION_OPTIONS = Object.values(Location);
+function mapRestaurantRow(r: RestaurantDB): Restaurant {
+  return {
+    id: r.id,
+    name: r.name,
+    cuisineTypes: (r.cuisine_types || []) as Cuisine[],
+    location: r.location,
+    address: r.address,
+    photos: r.photos || [],
+    review: r.review || '',
+    coordinates:
+      r.latitude != null && r.longitude != null
+        ? { lat: Number(r.latitude), lng: Number(r.longitude) }
+        : undefined,
+    beliId: r.beli_id ?? null,
+    beliScore: r.beli_score != null ? Number(r.beli_score) : null,
+    source: r.source ?? 'manual',
+  };
+}
 
-// Dynamic import of map component to avoid SSR issues
-const RestaurantMap = dynamic(
-  () => import('@/components/Map/RestaurantMap'),
-  {
-    ssr: false,
-    loading: () => (
-      <div className={styles.mapLoading}>
-        <div className={styles.mapLoadingContent}>
-          <div className={styles.mapLoadingIcon}>🗺️</div>
-          <p className={styles.mapLoadingText}>Loading map...</p>
-        </div>
-      </div>
-    )
+async function getRestaurants(): Promise<Restaurant[]> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return [];
   }
-);
 
-export default function Home() {
-  // State for filters (arrays for multi-select)
-  const [selectedCuisines, setSelectedCuisines] = useState<string[]>(['All']);
-  const [selectedLocations, setSelectedLocations] = useState<string[]>(['All Locations']);
+  try {
+    const supabase = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+      global: {
+        fetch: (url, options) =>
+          fetch(url, { ...options, next: { revalidate: 60 } }),
+      },
+    });
+    const { data, error } = await supabase
+      .from('restaurants')
+      .select('*')
+      .order('beli_score', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false });
 
-  // State for selected restaurant (for detail popup)
-  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
-  const isDetailOpen = selectedRestaurant !== null;
+    if (error || !data) {
+      console.error('Error fetching restaurants on server:', error?.message);
+      return [];
+    }
 
-  // State for mobile filter visibility
-  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+    const mapped = (data as RestaurantDB[]).map(mapRestaurantRow);
+    // On identical Beli scores, prioritize restaurants that have a written review
+    mapped.sort((a, b) => {
+      const scoreA = a.beliScore ?? -1;
+      const scoreB = b.beliScore ?? -1;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      const hasReviewA = a.review.trim().length > 0 ? 1 : 0;
+      const hasReviewB = b.review.trim().length > 0 ? 1 : 0;
+      return hasReviewB - hasReviewA;
+    });
+    return mapped;
+  } catch (error) {
+    console.error('Unexpected error fetching restaurants on server:', error);
+    return [];
+  }
+}
 
-  // State for restaurants from API
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  // Fetch restaurants from API
-  useEffect(() => {
-    const fetchRestaurants = async () => {
-      try {
-        const response = await fetch('/api/restaurants');
-        const data = await response.json();
-
-        // Transform DB format to frontend format
-        const transformed = data.map((r: any) => ({
-          id: r.id,
-          name: r.name,
-          cuisineTypes: r.cuisine_types as Cuisine[],
-          location: r.location as Location,
-          address: r.address,
-          photos: r.photos,
-          review: r.review,
-          coordinates: r.latitude && r.longitude ? {
-            lat: r.latitude,
-            lng: r.longitude
-          } : undefined
-        }));
-
-        setRestaurants(transformed);
-      } catch (error) {
-        console.error('Error fetching restaurants:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchRestaurants();
-  }, []);
-
-  // Filter restaurants based on selected cuisines and locations
-  const filteredRestaurants = useFilteredRestaurants(
-    restaurants,
-    selectedCuisines,
-    selectedLocations
-  );
-
-  // Handle marker or card click
-  const handleRestaurantClick = (restaurant: Restaurant) => {
-    setSelectedRestaurant(restaurant);
-  };
-
-  // Handle detail popup close
-  const handleDetailClose = () => {
-    setSelectedRestaurant(null);
-  };
-
-  return (
-    <div className={styles.container}>
-      {/* Header */}
-      <Header />
-
-      {/* Mobile Filter Toggle Button */}
-      <div className={styles.mobileFilterToggle}>
-        <button
-          onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
-          className={styles.filterButton}
-        >
-          <span>🔍 Filters ({filteredRestaurants.length} results)</span>
-          <span>{isMobileFilterOpen ? '✕' : '▼'}</span>
-        </button>
-      </div>
-
-      {/* Main Content Area */}
-      <div className={styles.mainContent}>
-        {/* Mobile Filter Overlay */}
-        {isMobileFilterOpen && (
-          <div
-            className={styles.mobileFilterOverlay}
-            onClick={() => setIsMobileFilterOpen(false)}
-          />
-        )}
-
-        {/* Sidebar with filters */}
-        <div
-          className={`${styles.sidebarContainer} ${isMobileFilterOpen ? styles.open : ''}`}
-        >
-          <Sidebar
-            cuisineTypes={CUISINE_OPTIONS}
-            locations={LOCATION_OPTIONS}
-            selectedCuisines={selectedCuisines}
-            selectedLocations={selectedLocations}
-            onCuisineChange={setSelectedCuisines}
-            onLocationChange={setSelectedLocations}
-            resultsCount={filteredRestaurants.length}
-          />
-        </div>
-
-        {/* Map and Grid Container */}
-        <div className={styles.mapGridContainer}>
-          {/* Map Section */}
-          <div className={styles.mapSection}>
-            {isLoading && (
-              <div className={styles.geocodingBanner}>
-                Loading restaurants...
-              </div>
-            )}
-            <RestaurantMap
-              restaurants={filteredRestaurants}
-              onMarkerClick={handleRestaurantClick}
-              selectedRestaurant={selectedRestaurant}
-            />
-          </div>
-
-          {/* Restaurant Grid Section */}
-          <div className={styles.gridSection}>
-            <RestaurantGrid
-              restaurants={filteredRestaurants}
-              onCardClick={handleRestaurantClick}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Restaurant Detail Popup */}
-      <RestaurantDetail
-        restaurant={selectedRestaurant}
-        isOpen={isDetailOpen}
-        onClose={handleDetailClose}
-      />
-    </div>
-  );
+export default async function Home() {
+  const restaurants = await getRestaurants();
+  return <HomeClient initialRestaurants={restaurants} />;
 }

@@ -19,8 +19,14 @@ export enum Cuisine {
   INDIAN = "Indian",
   TAIWANESE = "Taiwanese",
   THAI = "Thai",
-  FILIPINO = "Filipino"
+  FILIPINO = "Filipino",
+  MALAYSIAN = "Malaysian",
+  INDONESIAN = "Indonesian",
+  SINGAPOREAN = "Singaporean",
+  ASIAN_FUSION = "Asian Fusion"
 }
+
+export type RestaurantSource = 'manual' | 'beli';
 
 export interface Coordinates {
   lat: number;
@@ -31,11 +37,14 @@ export interface Restaurant {
   id: string;
   name: string;
   cuisineTypes: Cuisine[];
-  location: Location;
+  location: Location | string;
   address: string;
   photos: string[];
   review: string;
   coordinates?: Coordinates; // Optional - auto-populated via geocoding
+  beliId?: string | null;
+  beliScore?: number | null;
+  source?: RestaurantSource;
 }
 
 export interface RestaurantData {
@@ -53,6 +62,9 @@ export interface RestaurantDB {
   review: string;
   latitude: number | null;
   longitude: number | null;
+  beli_id?: string | null;
+  beli_score?: number | null;
+  source?: RestaurantSource;
   created_at: string;
   updated_at: string;
 }
@@ -68,4 +80,7 @@ export interface RestaurantFormData {
   review: string;
   latitude?: number;
   longitude?: number;
+  beliId?: string | null;
+  beliScore?: number | null;
+  source?: RestaurantSource;
 }

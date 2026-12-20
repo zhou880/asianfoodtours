@@ -3,6 +3,55 @@
 import { useState, useRef } from 'react'
 import styles from './ImageUploader.module.css'
 
+const MAX_UPLOAD_DIMENSION = 1600
+const CLIENT_WEBP_QUALITY = 0.85
+const MAX_RAW_FILE_BYTES = 15 * 1024 * 1024 // 15MB raw phone photos allowed; compressed before upload
+
+/**
+ * Pre-compresses static images in the browser (max 1600px, WebP) so large phone photos
+ * upload fast and never hit Vercel's 4.5MB serverless body limit. Server-side sharp
+ * still runs on /api/upload to guarantee final WebP optimization and 1-year caching.
+ */
+async function compressImageInBrowser(file: File): Promise<File> {
+  if (file.type === 'image/gif' || typeof window === 'undefined') {
+    return file
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file)
+    const { width, height } = bitmap
+    const longest = Math.max(width, height)
+    const scale = longest > MAX_UPLOAD_DIMENSION ? MAX_UPLOAD_DIMENSION / longest : 1
+    const targetW = Math.round(width * scale)
+    const targetH = Math.round(height * scale)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      bitmap.close()
+      return file
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+    bitmap.close()
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/webp', CLIENT_WEBP_QUALITY)
+    )
+
+    if (!blob || blob.size === 0) {
+      return file
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '')
+    return new File([blob], `${baseName}.webp`, { type: 'image/webp' })
+  } catch {
+    return file
+  }
+}
+
 interface ImageUploaderProps {
   restaurantId: string
   photos: string[]
@@ -30,38 +79,36 @@ export default function ImageUploader({
     setIsUploading(true)
     setError(null)
 
-    // Supported image types
     const supportedTypes = [
       'image/jpeg',
       'image/jpg',
       'image/png',
       'image/webp',
-      'image/gif'
+      'image/gif',
     ]
 
     try {
       const uploadedUrls: string[] = []
 
       for (const file of Array.from(files)) {
-        // Validate file type
         if (!file.type.startsWith('image/')) {
           throw new Error(`${file.name} is not an image file`)
         }
 
-        // Check if the image type is supported
         if (!supportedTypes.includes(file.type.toLowerCase())) {
           throw new Error(
             `${file.name} has unsupported format (${file.type}). Supported formats: JPEG, PNG, WebP, GIF`
           )
         }
 
-        // Validate file size (5MB max)
-        if (file.size > 5 * 1024 * 1024) {
-          throw new Error(`${file.name} is too large (max 5MB)`)
+        if (file.size > MAX_RAW_FILE_BYTES) {
+          throw new Error(`${file.name} is too large (max 15MB)`)
         }
 
+        const preparedFile = await compressImageInBrowser(file)
+
         const formData = new FormData()
-        formData.append('file', file)
+        formData.append('file', preparedFile)
         formData.append('restaurantId', restaurantId)
 
         const response = await fetch('/api/upload', {
@@ -78,13 +125,11 @@ export default function ImageUploader({
         uploadedUrls.push(data.url)
       }
 
-      // Add new URLs to existing photos
       onPhotosChange([...photos, ...uploadedUrls])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload images')
     } finally {
       setIsUploading(false)
-      // Reset file input
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
@@ -114,7 +159,7 @@ export default function ImageUploader({
             disabled={isUploading || !restaurantId}
             className={styles.uploadButton}
           >
-            {isUploading ? 'Uploading...' : 'Upload Images'}
+            {isUploading ? 'Compressing & Uploading...' : 'Upload Images'}
           </button>
           <button
             type="button"
@@ -167,7 +212,7 @@ export default function ImageUploader({
         </div>
       ) : (
         <div className={styles.empty}>
-          No photos yet. Upload images or add URLs.
+          No photos yet. Upload images (auto-compressed to WebP) or add URLs.
         </div>
       )}
     </div>

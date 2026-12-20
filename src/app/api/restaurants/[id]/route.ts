@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/supabase/auth'
+import { mirrorPhotosToSupabase } from '@/lib/beli/photo-mirror'
 
 // GET single restaurant (public)
 export async function GET(
@@ -41,6 +43,19 @@ export async function PUT(
     const supabase = await createClient()
     const body = await request.json()
 
+    // Mirror & WebP-compress any newly added external photo URLs into Supabase Storage
+    if (Array.isArray(body.photos) && body.photos.length > 0) {
+      const hasExternal = body.photos.some(
+        (u: unknown) =>
+          typeof u === 'string' &&
+          u.startsWith('http') &&
+          !u.includes('/storage/v1/object/public/restaurant-images/')
+      )
+      if (hasExternal) {
+        body.photos = await mirrorPhotosToSupabase(supabase, id, body.photos)
+      }
+    }
+
     const { data, error } = await supabase
       .from('restaurants')
       .update(body)
@@ -51,6 +66,8 @@ export async function PUT(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
+
+    revalidatePath('/')
 
     return NextResponse.json(data)
   } catch (error) {
@@ -105,6 +122,8 @@ export async function DELETE(
         // The database record is already deleted
       }
     }
+
+    revalidatePath('/')
 
     return NextResponse.json({ success: true })
   } catch (error) {

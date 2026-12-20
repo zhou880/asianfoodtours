@@ -88,7 +88,7 @@ export default function RestaurantMap({ restaurants, onMarkerClick, selectedRest
               <span className={styles.popupLocation}>{restaurant.location}</span>
               <br />
               <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.address)}`}
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.address}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.popupAddress}
