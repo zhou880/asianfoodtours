@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -32,10 +32,11 @@ const selectedIcon = L.icon({
 interface RestaurantMapProps {
   restaurants: Restaurant[];
   onMarkerClick: (restaurant: Restaurant) => void;
+  onSelectRestaurant?: (restaurant: Restaurant | null) => void;
   selectedRestaurant: Restaurant | null;
 }
 
-// Component to update map bounds when restaurants change
+// Re-fit bounds ONLY when the filtered restaurant set changes
 function MapUpdater({ restaurants }: { restaurants: Restaurant[] }) {
   const map = useMap();
 
@@ -54,12 +55,46 @@ function MapUpdater({ restaurants }: { restaurants: Restaurant[] }) {
   return null;
 }
 
-export default function RestaurantMap({ restaurants, onMarkerClick, selectedRestaurant }: RestaurantMapProps) {
+// Fly to the selected restaurant pin and open its popup
+function MapSelectionController({
+  selectedRestaurant,
+  markerRefs,
+}: {
+  selectedRestaurant: Restaurant | null;
+  markerRefs: React.MutableRefObject<Record<string, L.Marker | null>>;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!selectedRestaurant?.coordinates) return;
+    const { lat, lng } = selectedRestaurant.coordinates;
+    const targetZoom = Math.max(map.getZoom(), 15);
+    map.flyTo([lat, lng], targetZoom, { duration: 0.6 });
+
+    const marker = markerRefs.current[selectedRestaurant.id];
+    if (marker) {
+      marker.openPopup();
+    }
+  }, [selectedRestaurant, map, markerRefs]);
+
+  return null;
+}
+
+export default function RestaurantMap({
+  restaurants,
+  onMarkerClick,
+  onSelectRestaurant,
+  selectedRestaurant,
+}: RestaurantMapProps) {
   const defaultCenter: [number, number] = [40.7128, -73.9960]; // NYC
   const defaultZoom = 13;
+  const markerRefs = useRef<Record<string, L.Marker | null>>({});
 
-  // Filter restaurants that have coordinates
-  const restaurantsWithCoords = restaurants.filter(r => r.coordinates);
+  // Memoize so MapUpdater doesn't reset zoom on selection changes
+  const restaurantsWithCoords = useMemo(
+    () => restaurants.filter(r => r.coordinates),
+    [restaurants]
+  );
 
   return (
     <MapContainer
@@ -74,47 +109,68 @@ export default function RestaurantMap({ restaurants, onMarkerClick, selectedRest
       />
 
       <MapUpdater restaurants={restaurantsWithCoords} />
+      <MapSelectionController
+        selectedRestaurant={selectedRestaurant}
+        markerRefs={markerRefs}
+      />
 
-      {restaurantsWithCoords.map(restaurant => (
-        <Marker
-          key={restaurant.id}
-          position={[restaurant.coordinates!.lat, restaurant.coordinates!.lng]}
-          icon={selectedRestaurant?.id === restaurant.id ? selectedIcon : icon}
-        >
-          <Popup>
-            <div className={styles.popupContent}>
-              <strong className={styles.popupName}>{restaurant.name}</strong>
-              <br />
-              <span className={styles.popupLocation}>{restaurant.location}</span>
-              <br />
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.address}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.popupAddress}
-              >
-                {restaurant.address}
-              </a>
-              <div className={styles.popupTags}>
-                {restaurant.cuisineTypes.slice(0, 2).map(cuisine => (
-                  <span
-                    key={cuisine}
-                    className={styles.popupTag}
-                  >
-                    {cuisine}
-                  </span>
-                ))}
+      {restaurantsWithCoords.map(restaurant => {
+        const isSelected = selectedRestaurant?.id === restaurant.id;
+        return (
+          <Marker
+            key={restaurant.id}
+            position={[restaurant.coordinates!.lat, restaurant.coordinates!.lng]}
+            icon={isSelected ? selectedIcon : icon}
+            zIndexOffset={isSelected ? 1000 : 0}
+            ref={(el) => {
+              markerRefs.current[restaurant.id] = el;
+            }}
+            eventHandlers={{
+              click: () => {
+                onSelectRestaurant?.(restaurant);
+              },
+            }}
+          >
+            <Popup>
+              <div className={styles.popupContent}>
+                <strong className={styles.popupName}>
+                  {restaurant.name}
+                  {restaurant.beliScore != null && !Number.isNaN(restaurant.beliScore)
+                    ? ` · ${Number(restaurant.beliScore).toFixed(1)}`
+                    : ''}
+                </strong>
+                <br />
+                <span className={styles.popupLocation}>{restaurant.location}</span>
+                <br />
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name}, ${restaurant.address}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.popupAddress}
+                >
+                  {restaurant.address}
+                </a>
+                <div className={styles.popupTags}>
+                  {restaurant.cuisineTypes.slice(0, 2).map(cuisine => (
+                    <span
+                      key={cuisine}
+                      className={styles.popupTag}
+                    >
+                      {cuisine}
+                    </span>
+                  ))}
+                </div>
+                <button
+                  className={styles.popupButton}
+                  onClick={() => onMarkerClick(restaurant)}
+                >
+                  Show more
+                </button>
               </div>
-              <button
-                className={styles.popupButton}
-                onClick={() => onMarkerClick(restaurant)}
-              >
-                Show more
-              </button>
-            </div>
-          </Popup>
-        </Marker>
-      ))}
+            </Popup>
+          </Marker>
+        );
+      })}
     </MapContainer>
   );
 }

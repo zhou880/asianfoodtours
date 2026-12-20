@@ -49,10 +49,11 @@ export default function HomeClient({ initialRestaurants }: HomeClientProps) {
   const [selectedLocations, setSelectedLocations] = useState<string[]>(['All Locations']);
   const [minBeliScore, setMinBeliScore] = useState<number>(minScoreBound);
   const [includeUnscored, setIncludeUnscored] = useState<boolean>(true);
-  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
+  const [detailRestaurant, setDetailRestaurant] = useState<Restaurant | null>(null);
+  const [activeMapRestaurant, setActiveMapRestaurant] = useState<Restaurant | null>(null);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  const isDetailOpen = selectedRestaurant !== null;
+  const isDetailOpen = detailRestaurant !== null;
 
   // Rank cuisines by restaurant count (descending), keeping "All" first
   const cuisineOptions = useMemo(() => {
@@ -97,11 +98,12 @@ export default function HomeClient({ initialRestaurants }: HomeClientProps) {
   );
 
   const handleRestaurantClick = (restaurant: Restaurant) => {
-    setSelectedRestaurant(restaurant);
+    setActiveMapRestaurant(restaurant);
+    setDetailRestaurant(restaurant);
   };
 
   const handleDetailClose = () => {
-    setSelectedRestaurant(null);
+    setDetailRestaurant(null);
   };
 
   return (
@@ -153,7 +155,8 @@ export default function HomeClient({ initialRestaurants }: HomeClientProps) {
             <RestaurantMap
               restaurants={filteredRestaurants}
               onMarkerClick={handleRestaurantClick}
-              selectedRestaurant={selectedRestaurant}
+              onSelectRestaurant={setActiveMapRestaurant}
+              selectedRestaurant={activeMapRestaurant}
             />
           </div>
 
@@ -167,7 +170,7 @@ export default function HomeClient({ initialRestaurants }: HomeClientProps) {
       </div>
 
       <RestaurantDetail
-        restaurant={selectedRestaurant}
+        restaurant={detailRestaurant}
         isOpen={isDetailOpen}
         onClose={handleDetailClose}
       />
